@@ -1,27 +1,37 @@
 #!/usr/bin/env bash
 # Installs Socratic mode globally (user-level, not per project) on macOS and Linux.
-#   ./install.sh            both harnesses
+#   ./install.sh            every harness whose config dir already exists
 #   ./install.sh claude     Claude Code only  -> $CLAUDE_CONFIG_DIR or ~/.claude
 #   ./install.sh opencode   OpenCode only     -> $XDG_CONFIG_HOME/opencode or ~/.config/opencode
+#   ./install.sh codex      Codex only        -> $CODEX_HOME or ~/.codex, skills in ~/.agents/skills
+#   ./install.sh hermes     Hermes only       -> $HERMES_HOME or ~/.hermes
+#   ./install.sh pi         Pi only           -> $PI_CODING_AGENT_DIR or ~/.pi/agent
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 target="${1:-all}"
+harnesses="claude opencode codex hermes pi"
 
 case "$target" in
-  all|claude|opencode) ;;
-  *) echo "Usage: $0 [all|claude|opencode]" >&2; exit 1 ;;
+  all|claude|opencode|codex|hermes|pi) ;;
+  *) echo "Usage: $0 [all|claude|opencode|codex|hermes|pi]" >&2; exit 1 ;;
 esac
 
+stage=""
+trap '[ -z "$stage" ] || rm -rf "$stage"' EXIT
+
+die() { echo "" >&2; for line in "$@"; do echo "$line" >&2; done; exit 1; }
+
 copy_tree() {
-  [ -d "$1" ] || { echo "Missing source folder: $1" >&2; exit 1; }
+  [ -d "$1" ] || die "Missing source folder: $1"
   mkdir -p "$2"
   ( cd "$1" && find . -type f ) | while IFS= read -r rel; do
     rel="${rel#./}"
     src="$1/$rel"; dst="$2/$rel"
     mkdir -p "$(dirname "$dst")"
     # Keep whatever the person customised before we overwrite it. Never overwrite an
-    # older backup: a second edit would otherwise destroy the first one.
-    if [ -f "$dst" ] && ! cmp -s "$src" "$dst"; then
+    # older backup: a second edit would otherwise destroy the first one. Line endings
+    # alone don't count as an edit.
+    if [ -f "$dst" ] && ! cmp -s <(tr -d '\r' < "$src") <(tr -d '\r' < "$dst"); then
       if [ -f "$dst.bak" ]; then
         echo "  replaced your edited $rel; older copy still in $rel.bak"
       else
@@ -33,75 +43,110 @@ copy_tree() {
   done
 }
 
-# The two harness copies of each prompt must stay identical apart from frontmatter
-# and the harness-specific tail. Editing one and not the other is the easiest way
-# to break this repo, so the installer refuses to run on drift.
-prompt_body() {
-  awk -v cut="$2" '
-    { sub(/\r$/, "") }
-    NR == 1 { sub(/^\357\273\277/, "") }
-    NR == 1 && $0 == "---" { front = 1; next }
-    front { if ($0 == "---") front = 0; next }
-    cut != "" && $0 == cut { exit }
-    { lines[++n] = $0 }
-    END {
-      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-      for (i = 1; i <= n; i++) print lines[i]
-    }
-  ' "$1"
+# Prints a source file with LF endings and without a BOM.
+clean() {
+  awk '{ sub(/\r$/, "") } NR == 1 { sub(/^\357\273\277/, "") } { print }' "$1"
 }
 
-assert_in_sync() {
-  left="$1"; right="$2"; cut="${3:-}"
-  tmp="$(mktemp -d)"
-  prompt_body "$left" "$cut" > "$tmp/left"
-  prompt_body "$right" "$cut" > "$tmp/right"
-  # Two empty bodies compare equal, which would hide broken frontmatter or a missing
-  # cut marker instead of catching it.
-  if [ ! -s "$tmp/left" ] || [ ! -s "$tmp/right" ]; then
-    echo "" >&2
-    echo "Empty prompt body, refusing to continue:" >&2
-    echo "  $left" >&2
-    echo "  $right" >&2
-    echo "Check the frontmatter and the cut marker in both files." >&2
-    rm -rf "$tmp"
-    exit 1
-  fi
-  if cmp -s "$tmp/left" "$tmp/right"; then
-    echo "  prompt in sync: $(basename "$left")"
-  else
-    echo "" >&2
-    echo "Prompt copies have drifted:" >&2
-    echo "  $left" >&2
-    echo "  $right" >&2
-    diff -u -L "left/$left" -L "right/$right" "$tmp/left" "$tmp/right" >&2 || true
-    rm -rf "$tmp"
-    echo "Prompt copies must stay identical apart from frontmatter and the harness-specific tail." >&2
-    echo "Fix both files, then run the installer again." >&2
-    exit 1
-  fi
-  rm -rf "$tmp"
+# Replaces {{config_dir}} with the harness config dir on stdin.
+fill() {
+  CONFIG_DIR="$1" awk '
+    BEGIN { t = "{{config_dir}}"; v = ENVIRON["CONFIG_DIR"] }
+    { out = ""; s = $0
+      while ((i = index(s, t)) > 0) { out = out substr(s, 1, i - 1) v; s = substr(s, i + length(t)) }
+      print out s }'
 }
 
-echo "Checking that both harnesses carry the same prompts..."
-assert_in_sync "$here/claude-code/output-styles/socratic.md" "$here/opencode/agents/socratic.md" "## Tools in this harness"
-assert_in_sync "$here/claude-code/agents/socratic-researcher.md" "$here/opencode/agents/socratic-researcher.md"
-assert_in_sync "$here/claude-code/skills/reflect/SKILL.md" "$here/opencode/commands/reflect.md"
+# Every prompt has a single source in shared/. Each harness folder holds a manifest,
+# prompts.tsv, that says where each prompt goes and which harness-specific header and
+# tail wrap it. Rows have the columns: kind, destination, header, tail.
+#   kind         tutor, researcher or reflect (shared/<kind>.md), or file to copy the
+#                header verbatim
+#   destination  relative to the config dir, or to your home when it starts with ~/
+#   header/tail  files in the harness folder; - for none
+# A .toml destination is closed with ''' after the tail, so its header must end by
+# opening a ''' literal string.
+install_harness() {
+  dir="$here/harnesses/$1"; cfg="$2"
+  [ -f "$dir/prompts.tsv" ] || die "Missing manifest: $dir/prompts.tsv"
+  stage="$(mktemp -d)"
+  while IFS=$'\t' read -r kind dst header tail || [ -n "$kind" ]; do
+    kind="${kind%$'\r'}"; dst="${dst%$'\r'}"; header="${header%$'\r'}"; tail="${tail%$'\r'}"
+    case "$kind" in ''|'#'*) continue ;; esac
+    [ -n "$dst" ] && [ -f "$dir/$header" ] || die "Bad row in $dir/prompts.tsv: $kind $dst $header $tail"
+    case "$dst" in
+      '~/'*) out="$stage/home/${dst#\~/}" ;;
+      *) out="$stage/config/$dst" ;;
+    esac
+    mkdir -p "$(dirname "$out")"
+    if [ "$kind" = file ]; then
+      clean "$dir/$header" | fill "$cfg" > "$out"
+      continue
+    fi
+    body="$here/shared/$kind.md"
+    # An empty body would install a mode with no instructions in it.
+    grep -q '[^[:space:]]' "$body" 2>/dev/null || die "Missing or empty prompt: $body"
+    case "$dst" in
+      *.toml) ! grep -q "'''" "$body" || die "$body contains ''', which would end the TOML string in $dst." ;;
+    esac
+    [ "$tail" = - ] || [ -f "$dir/$tail" ] || die "Missing tail: $dir/$tail"
+    {
+      clean "$dir/$header"; echo
+      clean "$body"
+      if [ "$tail" != - ]; then echo; clean "$dir/$tail"; fi
+      case "$dst" in *.toml) echo "'''" ;; esac
+    } | fill "$cfg" > "$out"
+  done < "$dir/prompts.tsv"
+  if [ -d "$stage/config" ]; then copy_tree "$stage/config" "$cfg"; fi
+  if [ -d "$stage/home" ]; then copy_tree "$stage/home" "$HOME"; fi
+  rm -rf "$stage"; stage=""
+}
 
-if [ "$target" = all ] || [ "$target" = claude ]; then
-  dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-  copy_tree "$here/claude-code" "$dest"
-  echo "Claude Code: installed in $dest (pick 'Socratic' in /config, or type /socratic)"
-fi
+config_dir() {
+  case "$1" in
+    claude) echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" ;;
+    opencode) echo "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" ;;
+    codex) echo "${CODEX_HOME:-$HOME/.codex}" ;;
+    hermes) echo "${HERMES_HOME:-$HOME/.hermes}" ;;
+    pi) echo "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" ;;
+  esac
+}
 
-if [ "$target" = all ] || [ "$target" = opencode ]; then
-  dest="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-  copy_tree "$here/opencode" "$dest"
-  echo "OpenCode: installed in $dest (press Tab to switch to 'socratic')"
-  if [ -z "${OPENCODE_ENABLE_EXA:-}" ]; then
-    echo "  Note: OpenCode's websearch needs OPENCODE_ENABLE_EXA=1 unless you use OpenCode Zen models."
-    echo "  To set it permanently, add 'export OPENCODE_ENABLE_EXA=1' to your shell profile."
+installed=0
+for h in $harnesses; do
+  [ "$target" = all ] || [ "$target" = "$h" ] || continue
+  dest="$(config_dir "$h")"
+  if [ "$target" = all ] && [ ! -d "$dest" ]; then
+    echo "Skipping $h: $dest not found (run '$0 $h' to install anyway)"
+    continue
   fi
+  case "$h" in
+    claude)
+      install_harness claude-code "$dest"
+      echo "Claude Code: installed in $dest (pick 'Socratic' in /config, or type /socratic)" ;;
+    opencode)
+      install_harness opencode "$dest"
+      echo "OpenCode: installed in $dest (press Tab to switch to 'socratic')"
+      if [ -z "${OPENCODE_ENABLE_EXA:-}" ]; then
+        echo "  Note: OpenCode's websearch needs OPENCODE_ENABLE_EXA=1 unless you use OpenCode Zen models."
+        echo "  To set it permanently, add 'export OPENCODE_ENABLE_EXA=1' to your shell profile."
+      fi ;;
+    codex)
+      install_harness codex "$dest"
+      echo "Codex: installed in $dest and ~/.agents/skills (run 'codex --profile socratic', or type \$socratic)" ;;
+    hermes)
+      install_harness hermes "$dest"
+      echo "Hermes: installed in $dest (type /socratic; start a new session if Hermes is already running)" ;;
+    pi)
+      install_harness pi "$dest"
+      echo "Pi: installed in $dest (type /socratic)" ;;
+  esac
+  installed=$((installed + 1))
+done
+
+if [ "$installed" -eq 0 ]; then
+  echo "No harness found. Name one explicitly: $0 [claude|opencode|codex|hermes|pi]" >&2
+  exit 1
 fi
 
 mkdir -p "$HOME/socratic-journal"

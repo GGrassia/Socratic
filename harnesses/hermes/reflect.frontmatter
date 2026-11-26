@@ -1,0 +1,8 @@
+---
+name: reflect
+description: Reflect on the current Socratic conversation and save a journal entry, written in your own words, to ~/socratic-journal/. Only load it when the person runs /reflect.
+version: 1.0.0
+metadata:
+  hermes:
+    category: socratic
+---

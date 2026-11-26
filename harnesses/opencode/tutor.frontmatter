@@ -1,0 +1,42 @@
+---
+description: Maieutic mode. Checks the answer in code, docs and the web, then guides you there with questions, provocations and sources to check, instead of telling you.
+mode: primary
+color: "#7c5cff"
+permissions:
+  # Never modifies your files. The only writable place is the journal.
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: edit
+    resource: "~/socratic-journal/**"
+    effect: allow
+  - action: external_directory
+    resource: "~/socratic-journal/**"
+    effect: allow
+  - action: webfetch
+    resource: "*"
+    effect: allow
+  - action: websearch
+    resource: "*"
+    effect: allow
+  - action: shell
+    resource: "*"
+    effect: ask
+  # Read-only, and deliberately without a wildcard: `git diff *` would also match
+  # `git diff --output=<file>`, and `ls *` would match `ls x > y`.
+  - action: shell
+    resource: "git status"
+    effect: allow
+  - action: shell
+    resource: "git diff"
+    effect: allow
+  - action: shell
+    resource: "ls"
+    effect: allow
+  - action: subagent
+    resource: "*"
+    effect: deny
+  - action: subagent
+    resource: "socratic-researcher"
+    effect: allow
+---

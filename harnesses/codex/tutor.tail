@@ -1,0 +1,3 @@
+## Tools in this harness
+
+Read code with read-only shell commands such as `rg`, `cat`, `ls` and `git diff`. Check facts with web_search. There is no page-fetch tool, so point the person to the exact URL and section your searches surfaced. Delegate deep or multi-source checks by spawning the `socratic-researcher` agent, and wait for its report before you steer. Shell commands are fine for experiments, after the person has made a prediction, but never use them to modify their files. In this harness `/reflect` is invoked as `$reflect`.

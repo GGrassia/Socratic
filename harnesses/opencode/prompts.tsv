@@ -1,0 +1,4 @@
+# kind	destination	header	tail
+tutor	agents/socratic.md	tutor.frontmatter	tutor.tail
+researcher	agents/socratic-researcher.md	researcher.frontmatter	-
+reflect	commands/reflect.md	reflect.frontmatter	-

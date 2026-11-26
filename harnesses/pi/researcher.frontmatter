@@ -1,0 +1,5 @@
+---
+name: socratic-researcher
+description: Research protocol for the Socratic tutor. Not for direct use; the tutor reads it when it has to build its own answer key.
+disable-model-invocation: true
+---

@@ -3,15 +3,18 @@
   Installs Socratic mode globally (user-level, not per project) on Windows.
 
 .EXAMPLE
-  .\install.ps1              # both harnesses
+  .\install.ps1              # every harness whose config dir already exists
   .\install.ps1 claude       # Claude Code only  -> $env:CLAUDE_CONFIG_DIR or ~\.claude
   .\install.ps1 opencode     # OpenCode only     -> $env:XDG_CONFIG_HOME\opencode or ~\.config\opencode
+  .\install.ps1 codex        # Codex only        -> $env:CODEX_HOME or ~\.codex, skills in ~\.agents\skills
+  .\install.ps1 hermes       # Hermes only       -> $env:HERMES_HOME, ~\.hermes or $env:LOCALAPPDATA\hermes
+  .\install.ps1 pi           # Pi only           -> $env:PI_CODING_AGENT_DIR or ~\.pi\agent
 
   If scripts are blocked by execution policy, run:
   powershell -ExecutionPolicy Bypass -File .\install.ps1
 #>
 param(
-  [ValidateSet('all', 'claude', 'opencode')]
+  [ValidateSet('all', 'claude', 'opencode', 'codex', 'hermes', 'pi')]
   [string]$Target = 'all'
 )
 
@@ -19,19 +22,25 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
+function Fail([string[]]$Lines) {
+  Write-Host ''
+  foreach ($line in $Lines) { Write-Host $line -ForegroundColor Red }
+  exit 1
+}
+
 function Copy-Tree([string]$From, [string]$To) {
-  if (-not (Test-Path -LiteralPath $From)) { throw "Missing source folder: $From" }
+  if (-not (Test-Path -LiteralPath $From)) { Fail "Missing source folder: $From" }
   New-Item -ItemType Directory -Force -Path $To | Out-Null
   Get-ChildItem -LiteralPath $From -Recurse -File | ForEach-Object {
     $rel = $_.FullName.Substring($From.Length).TrimStart('\', '/')
     $target = Join-Path $To $rel
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-    # Keep whatever the person customised before we overwrite it. The socratic skill
-    # is skipped because the config path rewritten below makes it differ every run.
-    if ((Test-Path -LiteralPath $target) -and ($rel -notlike '*skills\socratic\SKILL.md')) {
-      $mine = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-      $theirs = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-      if ($mine -ne $theirs) {
+    # Keep whatever the person customised before we overwrite it. Line endings alone
+    # don't count as an edit.
+    if (Test-Path -LiteralPath $target) {
+      $mine = [System.IO.File]::ReadAllText($target).Replace("`r", '')
+      $theirs = [System.IO.File]::ReadAllText($_.FullName).Replace("`r", '')
+      if ($mine -cne $theirs) {
         # Never overwrite an older backup: a second edit would destroy the first one.
         if (Test-Path -LiteralPath "$target.bak") {
           Write-Host "  replaced your edited $rel; older copy still in $rel.bak"
@@ -45,115 +54,125 @@ function Copy-Tree([string]$From, [string]$To) {
   }
 }
 
-# The two harness copies of each prompt must stay identical apart from frontmatter
-# and the harness-specific tail. Editing one and not the other is the easiest way
-# to break this repo, so the installer refuses to run on drift.
-function Get-PromptBody([string]$Path, [string]$CutAt) {
-  $lines = [System.IO.File]::ReadAllText($Path) -split "`r?`n"
-  $body = New-Object System.Collections.Generic.List[string]
-  $inFront = $false
-  for ($i = 0; $i -lt $lines.Count; $i++) {
-    $line = $lines[$i]
-    if ($i -eq 0 -and $line -eq '---') { $inFront = $true; continue }
-    if ($inFront) { if ($line -eq '---') { $inFront = $false }; continue }
-    if ($CutAt -and $line -eq $CutAt) { break }
-    $body.Add($line)
-  }
-  while ($body.Count -gt 0 -and $body[$body.Count - 1].Trim() -eq '') { $body.RemoveAt($body.Count - 1) }
-  return ,$body.ToArray()
+# A source file with LF endings. ReadAllText already drops the BOM.
+function Get-Clean([string]$Path) {
+  return [System.IO.File]::ReadAllText($Path).Replace("`r`n", "`n")
 }
 
-function Assert-PromptsInSync([string]$Left, [string]$Right, [string]$CutAt) {
-  $a = Get-PromptBody $Left $CutAt
-  $b = Get-PromptBody $Right $CutAt
-  # Two empty bodies compare equal, which would hide broken frontmatter or a missing
-  # cut marker instead of catching it.
-  if ($a.Count -eq 0 -or $b.Count -eq 0) {
-    Write-Host ''
-    Write-Host 'Empty prompt body, refusing to continue:' -ForegroundColor Red
-    Write-Host "  $Left"
-    Write-Host "  $Right"
-    Write-Host 'Check the frontmatter and the cut marker in both files.' -ForegroundColor Red
-    exit 1
+# Every prompt has a single source in shared/. Each harness folder holds a manifest,
+# prompts.tsv, that says where each prompt goes and which harness-specific header and
+# tail wrap it. Rows have the columns: kind, destination, header, tail.
+#   kind         tutor, researcher or reflect (shared\<kind>.md), or file to copy the
+#                header verbatim
+#   destination  relative to the config dir, or to your home when it starts with ~/
+#   header/tail  files in the harness folder; - for none
+# A .toml destination is closed with ''' after the tail, so its header must end by
+# opening a ''' literal string.
+function Install-Harness([string]$Name, [string]$ConfigDir) {
+  $dir = Join-Path (Join-Path $here 'harnesses') $Name
+  $manifest = Join-Path $dir 'prompts.tsv'
+  if (-not (Test-Path -LiteralPath $manifest)) { Fail "Missing manifest: $manifest" }
+  $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("socratic-" + [guid]::NewGuid())
+  try {
+    foreach ($row in (Get-Clean $manifest) -split "`n") {
+      if ($row -eq '' -or $row.StartsWith('#')) { continue }
+      $kind, $dst, $header, $tail = $row -split "`t"
+      $headerPath = if ($header) { Join-Path $dir $header } else { '' }
+      if (-not $dst -or -not $headerPath -or -not (Test-Path -LiteralPath $headerPath)) {
+        Fail "Bad row in ${manifest}: $row"
+      }
+      $out = if ($dst.StartsWith('~/')) { Join-Path (Join-Path $stage 'home') $dst.Substring(2) }
+             else { Join-Path (Join-Path $stage 'config') $dst }
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
+
+      if ($kind -eq 'file') {
+        $text = Get-Clean $headerPath
+      } else {
+        $bodyPath = Join-Path (Join-Path $here 'shared') "$kind.md"
+        # An empty body would install a mode with no instructions in it.
+        if (-not (Test-Path -LiteralPath $bodyPath) -or (Get-Clean $bodyPath).Trim() -eq '') {
+          Fail "Missing or empty prompt: $bodyPath"
+        }
+        $body = Get-Clean $bodyPath
+        if ($dst.EndsWith('.toml') -and $body.Contains("'''")) {
+          Fail "$bodyPath contains ''', which would end the TOML string in $dst."
+        }
+        $text = (Get-Clean $headerPath) + "`n" + $body
+        if ($tail -and $tail -ne '-') {
+          $tailPath = Join-Path $dir $tail
+          if (-not (Test-Path -LiteralPath $tailPath)) { Fail "Missing tail: $tailPath" }
+          $text += "`n" + (Get-Clean $tailPath)
+        }
+        if ($dst.EndsWith('.toml')) { $text += "'''`n" }
+      }
+      [System.IO.File]::WriteAllText($out, $text.Replace('{{config_dir}}', $ConfigDir), $utf8NoBom)
+    }
+    $staged = Join-Path $stage 'config'
+    if (Test-Path -LiteralPath $staged) { Copy-Tree $staged $ConfigDir }
+    $staged = Join-Path $stage 'home'
+    if (Test-Path -LiteralPath $staged) { Copy-Tree $staged $HOME }
+  } finally {
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
   }
-  $same = $a.Count -eq $b.Count
-  if ($same) {
-    for ($i = 0; $i -lt $a.Count; $i++) {
-      if ($a[$i] -cne $b[$i]) { $same = $false; break }
+}
+
+function Get-ConfigDir([string]$Harness) {
+  switch ($Harness) {
+    'claude' { if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' } }
+    'opencode' {
+      $base = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
+      Join-Path $base 'opencode'
+    }
+    'codex' { if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' } }
+    'hermes' {
+      # Native Windows Hermes lives in %LOCALAPPDATA%\hermes; WSL-style setups use ~\.hermes.
+      if ($env:HERMES_HOME) { $env:HERMES_HOME }
+      elseif (Test-Path -LiteralPath (Join-Path $HOME '.hermes')) { Join-Path $HOME '.hermes' }
+      else { Join-Path $env:LOCALAPPDATA 'hermes' }
+    }
+    'pi' { if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { [System.IO.Path]::Combine($HOME, '.pi', 'agent') } }
+  }
+}
+
+$installed = 0
+foreach ($h in 'claude', 'opencode', 'codex', 'hermes', 'pi') {
+  if ($Target -ne 'all' -and $Target -ne $h) { continue }
+  $dest = Get-ConfigDir $h
+  if ($Target -eq 'all' -and -not (Test-Path -LiteralPath $dest)) {
+    Write-Host "Skipping ${h}: $dest not found (run '.\install.ps1 $h' to install anyway)"
+    continue
+  }
+  switch ($h) {
+    'claude' {
+      Install-Harness 'claude-code' $dest
+      Write-Host "Claude Code: installed in $dest (pick 'Socratic' in /config, or type /socratic)"
+    }
+    'opencode' {
+      Install-Harness 'opencode' $dest
+      Write-Host "OpenCode: installed in $dest (press Tab to switch to 'socratic')"
+      if (-not $env:OPENCODE_ENABLE_EXA) {
+        Write-Host "  Note: OpenCode's websearch needs OPENCODE_ENABLE_EXA=1 unless you use OpenCode Zen models."
+        Write-Host "  To set it permanently: setx OPENCODE_ENABLE_EXA 1   (then open a new terminal)"
+      }
+    }
+    'codex' {
+      Install-Harness 'codex' $dest
+      Write-Host "Codex: installed in $dest and ~\.agents\skills (run 'codex --profile socratic', or type `$socratic)"
+    }
+    'hermes' {
+      Install-Harness 'hermes' $dest
+      Write-Host "Hermes: installed in $dest (type /socratic; start a new session if Hermes is already running)"
+    }
+    'pi' {
+      Install-Harness 'pi' $dest
+      Write-Host "Pi: installed in $dest (type /socratic)"
     }
   }
-  if ($same) {
-    Write-Host "  prompt in sync: $([System.IO.Path]::GetFileName($Left))"
-    return
-  }
-
-  $n = 0
-  while ($n -lt $a.Count -and $n -lt $b.Count -and $a[$n] -ceq $b[$n]) { $n++ }
-  $mine = if ($n -lt $a.Count) { $a[$n] } else { '<end of body>' }
-  $theirs = if ($n -lt $b.Count) { $b[$n] } else { '<end of body>' }
-  Write-Host ''
-  Write-Host "Prompt copies have drifted (body line $($n + 1)):" -ForegroundColor Red
-  Write-Host "  $Left"
-  Write-Host "  $Right"
-  Write-Host "  - $mine"
-  Write-Host "  + $theirs"
-  Write-Host 'Prompt copies must stay identical apart from frontmatter and the harness-specific tail.' -ForegroundColor Red
-  Write-Host 'Fix both files, then run the installer again.' -ForegroundColor Red
-  exit 1
+  $installed++
 }
 
-Write-Host 'Checking that both harnesses carry the same prompts...'
-$claudeSrc = Join-Path $here 'claude-code'
-$opencodeSrc = Join-Path $here 'opencode'
-Assert-PromptsInSync (Join-Path $claudeSrc 'output-styles\socratic.md') (Join-Path $opencodeSrc 'agents\socratic.md') '## Tools in this harness'
-Assert-PromptsInSync (Join-Path $claudeSrc 'agents\socratic-researcher.md') (Join-Path $opencodeSrc 'agents\socratic-researcher.md')
-Assert-PromptsInSync (Join-Path $claudeSrc 'skills\reflect\SKILL.md') (Join-Path $opencodeSrc 'commands\reflect.md')
-
-if ($Target -in 'all', 'claude') {
-  $dest = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
-
-  # The /socratic skill normally resolves the config dir at load time with a bash
-  # injection. On Windows that injection runs in Git Bash by default, but in
-  # PowerShell when CLAUDE_CODE_USE_POWERSHELL_TOOL=1, where the bash syntax breaks.
-  # Bake in the resolved path instead, so it works with either shell.
-  # Because of that rewrite the installed copy never matches the shipped one, so
-  # Copy-Tree skips it; a user edit is still caught here, against the baked text.
-  $skillSrc = Join-Path $claudeSrc 'skills\socratic\SKILL.md'
-  $skillDst = [System.IO.Path]::Combine($dest, 'skills', 'socratic', 'SKILL.md')
-  $baked = [regex]::Replace([System.IO.File]::ReadAllText($skillSrc), '(?m)^Claude config directory: !`.*`(\r?)$',
-    { param($m) "Claude config directory: $dest" + $m.Groups[1].Value })
-  if ((Test-Path -LiteralPath $skillDst) -and ([System.IO.File]::ReadAllText($skillDst) -cne $baked)) {
-    if (Test-Path -LiteralPath "$skillDst.bak") {
-      Write-Host '  replaced your edited skills\socratic\SKILL.md; older copy still in SKILL.md.bak'
-    } else {
-      Copy-Item -LiteralPath $skillDst -Destination "$skillDst.bak" -Force
-      Write-Host '  kept your edited skills\socratic\SKILL.md as SKILL.md.bak'
-    }
-  }
-
-  Copy-Tree $claudeSrc $dest
-
-  $skill = $skillDst
-  $text = [System.IO.File]::ReadAllText($skill)
-  $text = [regex]::Replace($text, '(?m)^Claude config directory: !`.*`(\r?)$',
-    { param($m) "Claude config directory: $dest" + $m.Groups[1].Value })
-  if (-not $text.Contains("Claude config directory: $dest")) {
-    Write-Host "  Warning: could not bake the config path into $skill; /socratic may not work." -ForegroundColor Yellow
-  }
-  [System.IO.File]::WriteAllText($skill, $text, $utf8NoBom)
-
-  Write-Host "Claude Code: installed in $dest (pick 'Socratic' in /config, or type /socratic)"
-}
-
-if ($Target -in 'all', 'opencode') {
-  $base = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
-  $dest = Join-Path $base 'opencode'
-  Copy-Tree (Join-Path $here 'opencode') $dest
-  Write-Host "OpenCode: installed in $dest (press Tab to switch to 'socratic')"
-  if (-not $env:OPENCODE_ENABLE_EXA) {
-    Write-Host "  Note: OpenCode's websearch needs OPENCODE_ENABLE_EXA=1 unless you use OpenCode Zen models."
-    Write-Host "  To set it permanently: setx OPENCODE_ENABLE_EXA 1   (then open a new terminal)"
-  }
+if ($installed -eq 0) {
+  Fail "No harness found. Name one explicitly: .\install.ps1 [claude|opencode|codex|hermes|pi]"
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $HOME 'socratic-journal') | Out-Null

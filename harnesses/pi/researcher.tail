@@ -1,0 +1,3 @@
+## Tools in this harness
+
+Read the person's code with read, grep, find and ls. Never use bash, edit or write. Use web search or fetch tools only if they are available; if there are none, say so in the report and set your confidence accordingly.

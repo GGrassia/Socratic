@@ -14,12 +14,37 @@ That last point follows from the license rather than adding to it: Apache 2.0 al
 
 ## Editing the prompts
 
-Each prompt exists twice, once per harness:
+Each prompt has exactly one source, shared by every harness:
 
-| Prompt | Claude Code | OpenCode |
-| --- | --- | --- |
-| Tutor | `claude-code/output-styles/socratic.md` | `opencode/agents/socratic.md` |
-| Researcher | `claude-code/agents/socratic-researcher.md` | `opencode/agents/socratic-researcher.md` |
-| Reflect | `claude-code/skills/reflect/SKILL.md` | `opencode/commands/reflect.md` |
+| Prompt | Source |
+| --- | --- |
+| Tutor | `shared/tutor.md` |
+| Researcher | `shared/researcher.md` |
+| Reflect | `shared/reflect.md` |
 
-The bodies must stay word-for-word identical. Only the frontmatter, and the `## Tools in this harness` section at the end of the tutor prompt, may differ. Both installers check this and refuse to install if a pair has drifted, so a one-sided edit fails loudly rather than shipping two different tutors.
+Edit these to change what the agent says. Keep them harness-neutral: anything about specific tools, commands or limits belongs in a harness's tail.
+
+### How a harness receives them
+
+Each `harnesses/<name>/prompts.tsv` lists the files the installers generate for that harness, one tab-separated row per file:
+
+```
+# kind	destination	header	tail
+tutor	output-styles/socratic.md	tutor.frontmatter	tutor.tail
+```
+
+- **kind**: `tutor`, `researcher` or `reflect` takes the body from `shared/<kind>.md`. `file` copies the header file as it is, with no shared body.
+- **destination**: relative to the harness config dir, or to your home when it starts with `~/` (Codex skills go to `~/.agents/skills`).
+- **header** and **tail**: files in the same folder, or `-` for no tail. The generated file is the header, a blank line, the body, then a blank line and the tail.
+- A `.toml` destination is closed with `'''` after the tail. Its header must end by opening the string, as in `developer_instructions = '''`. The installers refuse to run if a body contains `'''`.
+- `{{config_dir}}` anywhere is replaced with the harness's resolved config dir.
+
+A prompt can appear in more than one row. Codex, for example, gets the tutor both as a profile and as a `$socratic` skill.
+
+### Adding a harness
+
+1. Create `harnesses/<name>/` with a `prompts.tsv` and its headers and tails.
+2. Add the target to both `install.sh` and `install.ps1`: the target list, the config-dir lookup and the closing message. The two scripts must produce identical files.
+3. Add it to the README: the install table, the Use section and the enforcement table.
+
+Before you open a pull request, install into a throwaway home with both scripts and compare the two trees. Then check that a Claude Code or OpenCode install still matches what it produced before your change.

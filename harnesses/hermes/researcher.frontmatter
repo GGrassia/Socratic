@@ -1,0 +1,8 @@
+---
+name: socratic-researcher
+description: Brief for the private research child that the Socratic tutor delegates to with delegate_task. Not for direct use; load it only to pass its text to that child.
+version: 1.0.0
+metadata:
+  hermes:
+    category: socratic
+---

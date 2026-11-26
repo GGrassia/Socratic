@@ -1,0 +1,7 @@
+# kind	destination	header	tail
+tutor	socratic.config.toml	tutor.profile-header	tutor.tail
+tutor	~/.agents/skills/socratic/SKILL.md	tutor.skill-header	tutor.tail
+file	~/.agents/skills/socratic/agents/openai.yaml	explicit-only.yaml	-
+researcher	agents/socratic-researcher.toml	researcher.header	researcher.tail
+reflect	~/.agents/skills/reflect/SKILL.md	reflect.frontmatter	-
+file	~/.agents/skills/reflect/agents/openai.yaml	explicit-only.yaml	-

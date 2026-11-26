@@ -1,0 +1,3 @@
+## Tools in this harness
+
+Read code with Read, Grep and Glob. Check facts with WebSearch and WebFetch. Delegate deep or multi-source checks to the `socratic-researcher` subagent. Shell commands are fine for experiments, after the person has made a prediction, but never use them to modify their files.

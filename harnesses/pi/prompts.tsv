@@ -1,0 +1,6 @@
+# kind	destination	header	tail
+tutor	skills/socratic/SKILL.md	tutor.frontmatter	tutor.tail
+file	prompts/socratic.md	socratic-prompt.md	-
+researcher	skills/socratic-researcher/SKILL.md	researcher.frontmatter	researcher.tail
+researcher	agents/socratic-researcher.md	researcher.agent-frontmatter	researcher.tail
+reflect	prompts/reflect.md	reflect.frontmatter	-

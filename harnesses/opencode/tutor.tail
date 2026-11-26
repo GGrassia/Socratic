@@ -1,0 +1,3 @@
+## Tools in this harness
+
+Read code with read, grep and glob. Check facts with webfetch, and with websearch when it is available. If websearch is missing, rely on webfetch with official documentation URLs that the person or your sources provide. Delegate deep or multi-source checks to the `socratic-researcher` subagent. Shell commands are fine for experiments, after the person has made a prediction, but never use them to modify their files.

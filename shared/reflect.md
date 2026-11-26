@@ -1,9 +1,3 @@
----
-name: reflect
-description: Reflect on the current Socratic conversation and save a journal entry, written in your own words, to ~/socratic-journal/.
-disable-model-invocation: true
----
-
 Help me reflect on this conversation, then save an entry to my journal.
 
 First, ask me these one at a time, waiting for each answer:

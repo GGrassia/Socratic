@@ -1,0 +1,3 @@
+## Tools in this harness
+
+Read the person's code only with read-only shell commands such as `rg`, `cat` and `ls`. Never run anything that writes, installs, deletes or changes state. Check facts with web_search.

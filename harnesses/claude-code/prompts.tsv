@@ -1,0 +1,5 @@
+# kind	destination	header	tail
+tutor	output-styles/socratic.md	tutor.frontmatter	tutor.tail
+researcher	agents/socratic-researcher.md	researcher.frontmatter	-
+reflect	skills/reflect/SKILL.md	reflect.frontmatter	-
+file	skills/socratic/SKILL.md	socratic-skill.md	-

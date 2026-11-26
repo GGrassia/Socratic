@@ -1,0 +1,5 @@
+---
+name: socratic-researcher
+description: Private researcher for Socratic mode. Produces a verified, sourced answer key from code, documentation and the web. Reports to the tutor only, never to the person.
+tools: read, grep, find, ls
+---

@@ -1,0 +1,21 @@
+---
+description: Private researcher for the Socratic agent. Produces a verified, sourced answer key from code, documentation and the web. Reports to the tutor only, never to the person.
+mode: subagent
+color: "#5c7cff"
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: subagent
+    resource: "*"
+    effect: deny
+  - action: webfetch
+    resource: "*"
+    effect: allow
+  - action: websearch
+    resource: "*"
+    effect: allow
+---

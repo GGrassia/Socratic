@@ -1,6 +1,6 @@
 # Socratic mode
 
-Maieutic behavior for [Claude Code](https://code.claude.com) and [OpenCode ≥ 2.x](https://opencode.ai) following this study from [Stanford](https://scale.stanford.edu/ai/repository/beyond-automation-socratic-ai-epistemic-agency-and-implications-emergence-orchestrated-multi-agent-learning-architectures).
+Maieutic behavior for [Claude Code](https://code.claude.com), [OpenCode ≥ 2.x](https://opencode.ai), [Codex](https://developers.openai.com/codex), [Hermes](https://hermes-agent.nousresearch.com) and [Pi](https://pi.dev) following this study from [Stanford](https://scale.stanford.edu/ai/repository/beyond-automation-socratic-ai-epistemic-agency-and-implications-emergence-orchestrated-multi-agent-learning-architectures).
 Instead of answering directly, the agent pushes you to reason and reach the answer yourself, with a ~~cheeky and insufferable~~ thought-provoking tone.
 
 ## BUT WHY???
@@ -30,17 +30,15 @@ Nothing extra to install: the scripts use only bash and the standard Unix tools 
 macOS / Linux:
 
 ```sh
-./install.sh            # both harnesses
-./install.sh claude     # Claude Code only
-./install.sh opencode   # OpenCode only
+./install.sh            # every harness whose config dir already exists
+./install.sh claude     # one harness: claude, opencode, codex, hermes or pi
 ```
 
 Windows (PowerShell):
 
 ```powershell
-.\install.ps1           # both harnesses
-.\install.ps1 claude
-.\install.ps1 opencode
+.\install.ps1           # every harness whose config dir already exists
+.\install.ps1 codex     # one harness: claude, opencode, codex, hermes or pi
 # if scripts are blocked: powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
@@ -48,8 +46,11 @@ Windows (PowerShell):
 | --- | --- |
 | Claude Code | `$CLAUDE_CONFIG_DIR`, or `~/.claude` |
 | OpenCode | `$XDG_CONFIG_HOME/opencode`, or `~/.config/opencode` |
+| Codex | `$CODEX_HOME`, or `~/.codex`; skills in `~/.agents/skills` |
+| Hermes | `$HERMES_HOME`, or `~/.hermes` (native Windows: `%LOCALAPPDATA%\hermes`) |
+| Pi | `$PI_CODING_AGENT_DIR`, or `~/.pi/agent` |
 
-Both create `~/socratic-journal/` for `/reflect` entries. Re-run the installer to update.
+Every install creates `~/socratic-journal/` for `/reflect` entries. Re-run the installer to update. If you edited an installed file, the installer keeps your version as `<file>.bak` before overwriting it.
 
 ## Use
 
@@ -61,7 +62,29 @@ Both create `~/socratic-journal/` for `/reflect` entries. Re-run the installer t
 - Press Tab to switch to the **socratic** agent.
 - Web search needs `OPENCODE_ENABLE_EXA=1` unless you use OpenCode Zen models. Without it, the agent falls back to fetching documentation URLs.
 
-**Both:** `/reflect` asks you three questions about the session and saves your answers to `~/socratic-journal/`.
+**Codex**
+- Persistent: `codex --profile socratic`. The profile runs in a read-only sandbox, so Codex asks before writing the journal entry. It sets `developer_instructions`, so it replaces any `developer_instructions` you have in `config.toml` for that session.
+- Mid-conversation: `$socratic` to enter, `$socratic off` to leave. This keeps your current sandbox, so here "don't modify files" is an instruction only.
+- `/reflect` is `$reflect`. Both skills are explicit-only: Codex never picks them on its own.
+
+**Hermes**
+- `/socratic` to enter, `/socratic off` to leave. Start a new session after installing.
+- The researcher runs through `delegate_task`. Hermes children take no persona, so the tutor passes them the `socratic-researcher` skill as context.
+
+**Pi**
+- `/socratic` to enter, `/socratic off` to leave (or `/skill:socratic`).
+- Pi has no web tools out of the box. Add web search through MCP or an extension, or the tutor tells you it couldn't check the web and relies on your code and the sources you give it.
+
+**All:** `/reflect` asks you three questions about the session and saves your answers to `~/socratic-journal/`.
+
+### Pi and the researcher: help wanted
+
+Pi has no built-in subagents, so it can't run the private researcher the way the other harnesses do. For now, on Pi:
+
+- If you install Pi's [example `subagent` extension](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/subagent), the tutor delegates to the `socratic-researcher` agent the installer puts in `~/.pi/agent/agents/`, limited to `read, grep, find, ls`. I haven't tested this path yet.
+- Otherwise the tutor does the research itself, in the same session, following the same protocol. That works, but it is weaker. The answer key isn't really private, because Pi shows you its tool calls and results. The research also eats into the tutor's context.
+
+A small first-party Pi extension that runs the researcher as a separate, read-only `pi` process would close the gap. If you'd like to build it, contributions are very welcome: open an issue first so we can agree on the shape.
 
 ## How it works
 
@@ -70,28 +93,34 @@ Both create `~/socratic-journal/` for `/reflect` entries. Re-run the installer t
 3. Meanwhile, the main agent asks you to describe what you think is happening and why. This offers you the fantastic rubber-ducking approach to the problem, I'd bet this is 80% of the value of this.
 4. Once the key is in, it steers with one question at a time, using a hint ladder: question → focus → a source to read → mechanism → parallel example → answer with sources. Say "hint" to climb a rung; ask for the answer twice and you get it (don't do it man, just don't do it).
 
-It *should* never feign ignorance, say something false to test you, and *shouldn't* do the work for you. In OpenCode, file edits are blocked by the agent's permissions, except for the journal. In Claude Code this is an instruction only, since output styles can't restrict tools. In OpenCode, every shell command asks for approval except `git status`, `git diff` and `ls`, which run on their own.
+It *should* never feign ignorance, say something false to test you, and *shouldn't* do the work for you. How firmly "never touch your files" is enforced depends on the harness:
+
+| Harness | Enforcement |
+| --- | --- |
+| OpenCode | The agent's permissions block file edits, except for the journal. Every shell command asks for approval except `git status`, `git diff` and `ls`. |
+| Codex | `--profile socratic` runs in a read-only sandbox. `$socratic` mid-conversation is instruction only. |
+| Claude Code | Instruction only: output styles can't restrict tools. |
+| Hermes | Instruction only: delegated children inherit the parent's tools. Hermes' own approvals still apply to dangerous commands. |
+| Pi | Instruction only: Pi has no permission system. |
 
 ## Layout
 
 ```
-claude-code/   copied into the Claude Code config dir
-  output-styles/socratic.md      the mode itself
-  agents/socratic-researcher.md  private researcher subagent
-  skills/socratic/SKILL.md       /socratic on|off
-  skills/reflect/SKILL.md        /reflect
-opencode/      copied into the OpenCode config dir
-  agents/socratic.md             primary agent (the mode)
-  agents/socratic-researcher.md  private researcher subagent
-  commands/reflect.md            /reflect
+shared/              the prompts, one copy each
+  tutor.md           the mode itself
+  researcher.md      private researcher
+  reflect.md         /reflect
+harnesses/<name>/    how each harness receives them
+  prompts.tsv        where each prompt goes, and which header and tail wrap it
+  *.frontmatter, *.header, *.tail, ...   harness-specific pieces
 ```
 
-The tutor prompt is identical in `claude-code/output-styles/socratic.md` and `opencode/agents/socratic.md`, apart from the frontmatter and the final "Tools in this harness" paragraph. Keep them in sync when editing.
+The installers assemble each harness's files from `shared/` and the pieces in `harnesses/<name>/`, then copy them into place. See [CONTRIBUTING.md](CONTRIBUTING.md) for the manifest format.
 
 ## Notes
 
-- OpenCode also loads skills from `~/.claude/skills`, so with both harnesses installed it will see the Claude Code `/socratic` and `/reflect` skills too. The `/socratic` skill falls back gracefully there, but you may prefer to deny those skills in OpenCode's config.
-- On Windows, the installer writes the resolved config path into the `/socratic` skill, because skill shell injection may run in either Git Bash or PowerShell (`CLAUDE_CODE_USE_POWERSHELL_TOOL=1`).
+- Several harnesses read each other's skill folders. OpenCode loads `~/.claude/skills`, and Pi (possibly others too) also reads `~/.agents/skills`, where the Codex skills live. With several harnesses installed you may see another harness's `socratic` or `reflect` skill too. They fall back reasonably, but you may prefer to hide them in that harness's config.
+- The installer writes the resolved config path into the files that need it (Claude Code's `/socratic` skill, Pi's `/socratic` prompt and tutor skill). If you move the config dir, re-run the installer.
 
 ## Background
 
