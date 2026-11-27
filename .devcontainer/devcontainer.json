@@ -1,0 +1,14 @@
+{
+  "name": "socratic-mode test bench",
+  "build": { "dockerfile": "Dockerfile" },
+  "workspaceFolder": "/workspaces/socratic-mode",
+  "remoteUser": "node",
+  // Only needed for the optional live tests (tests/run.sh live). Unset ones are skipped.
+  "remoteEnv": {
+    "ANTHROPIC_API_KEY": "${localEnv:ANTHROPIC_API_KEY}",
+    "OPENAI_API_KEY": "${localEnv:OPENAI_API_KEY}",
+    "OPENROUTER_API_KEY": "${localEnv:OPENROUTER_API_KEY}",
+    "COPILOT_GITHUB_TOKEN": "${localEnv:COPILOT_GITHUB_TOKEN}"
+  },
+  "postCreateCommand": "tests/run.sh static"
+}

@@ -1,6 +1,6 @@
 # Socratic mode
 
-Maieutic behavior for [Claude Code](https://code.claude.com), [OpenCode ≥ 2.x](https://opencode.ai), [Codex](https://developers.openai.com/codex), [Hermes](https://hermes-agent.nousresearch.com) and [Pi](https://pi.dev) following this study from [Stanford](https://scale.stanford.edu/ai/repository/beyond-automation-socratic-ai-epistemic-agency-and-implications-emergence-orchestrated-multi-agent-learning-architectures).
+Maieutic behavior for [Claude Code](https://code.claude.com), [OpenCode ≥ 2.x](https://opencode.ai), [Codex](https://developers.openai.com/codex), [Hermes](https://hermes-agent.nousresearch.com), [Pi](https://pi.dev) and [GitHub Copilot](https://github.com/features/copilot) (CLI, VS Code and Visual Studio 2026) following this study from [Stanford](https://scale.stanford.edu/ai/repository/beyond-automation-socratic-ai-epistemic-agency-and-implications-emergence-orchestrated-multi-agent-learning-architectures).
 Instead of answering directly, the agent pushes you to reason and reach the answer yourself, with a ~~cheeky and insufferable~~ thought-provoking tone.
 
 ## BUT WHY???
@@ -31,14 +31,14 @@ macOS / Linux:
 
 ```sh
 ./install.sh            # every harness whose config dir already exists
-./install.sh claude     # one harness: claude, opencode, codex, hermes or pi
+./install.sh claude     # one harness: claude, opencode, codex, hermes, pi or copilot
 ```
 
 Windows (PowerShell):
 
 ```powershell
 .\install.ps1           # every harness whose config dir already exists
-.\install.ps1 codex     # one harness: claude, opencode, codex, hermes or pi
+.\install.ps1 codex     # one harness: claude, opencode, codex, hermes, pi or copilot
 # if scripts are blocked: powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
@@ -49,6 +49,7 @@ Windows (PowerShell):
 | Codex | `$CODEX_HOME`, or `~/.codex`; skills in `~/.agents/skills` |
 | Hermes | `$HERMES_HOME`, or `~/.hermes` (native Windows: `%LOCALAPPDATA%\hermes`) |
 | Pi | `$PI_CODING_AGENT_DIR`, or `~/.pi/agent` |
+| GitHub Copilot | `$COPILOT_HOME`, or `~/.copilot` (CLI and VS Code); Visual Studio agent in `~/.github/agents` |
 
 Every install creates `~/socratic-journal/` for `/reflect` entries. Re-run the installer to update. If you edited an installed file, the installer keeps your version as `<file>.bak` before overwriting it.
 
@@ -74,6 +75,12 @@ Every install creates `~/socratic-journal/` for `/reflect` entries. Re-run the i
 **Pi**
 - `/socratic` to enter, `/socratic off` to leave (or `/skill:socratic`).
 - Pi has no web tools out of the box. Add web search through MCP or an extension, or the tutor tells you it couldn't check the web and relies on your code and the sources you give it.
+
+**GitHub Copilot**
+- CLI: `/agent` → **socratic**, or `copilot --agent socratic`. Mid-conversation: `/socratic` to enter, `/socratic off` to leave.
+- VS Code: pick the **socratic** agent in the chat agent picker, or use `/socratic`. It needs the Copilot agent harness, which reads `~/.copilot`. The deprecated Local harness keeps user agents in VS Code's profile storage instead.
+- Visual Studio 2026 (18.5 or later; Visual Studio 2022 has none of this): pick **socratic** in the agent picker, or type `@socratic`. Visual Studio reads user agents from `~/.github/agents` (configurable in Tools → Options → GitHub → Copilot). It has no documented subagents, so the tutor does the research itself, as on Pi. Skills activate on their own there, so ask it to reflect rather than relying on `/reflect`.
+- The researcher is a hidden custom agent (`user-invocable: false`) limited to the `read`, `search` and `web` tools. The CLI and VS Code delegate to it as a subagent.
 
 **All:** `/reflect` asks you three questions about the session and saves your answers to `~/socratic-journal/`.
 
@@ -102,6 +109,7 @@ It *should* never feign ignorance, say something false to test you, and *shouldn
 | Claude Code | Instruction only: output styles can't restrict tools. |
 | Hermes | Instruction only: delegated children inherit the parent's tools. Hermes' own approvals still apply to dangerous commands. |
 | Pi | Instruction only: Pi has no permission system. |
+| GitHub Copilot | The researcher's `tools` list leaves out edit and shell. The tutor keeps edit for the journal, so for it this is an instruction. The CLI still asks before writes and shell commands unless you allowed them. |
 
 ## Layout
 
@@ -113,14 +121,15 @@ shared/              the prompts, one copy each
 harnesses/<name>/    how each harness receives them
   prompts.tsv        where each prompt goes, and which header and tail wrap it
   *.frontmatter, *.header, *.tail, ...   harness-specific pieces
+tests/               the test bench, run inside .devcontainer/
 ```
 
 The installers assemble each harness's files from `shared/` and the pieces in `harnesses/<name>/`, then copy them into place. See [CONTRIBUTING.md](CONTRIBUTING.md) for the manifest format.
 
 ## Notes
 
-- Several harnesses read each other's skill folders. OpenCode loads `~/.claude/skills`, and Pi (possibly others too) also reads `~/.agents/skills`, where the Codex skills live. With several harnesses installed you may see another harness's `socratic` or `reflect` skill too. They fall back reasonably, but you may prefer to hide them in that harness's config.
-- The installer writes the resolved config path into the files that need it (Claude Code's `/socratic` skill, Pi's `/socratic` prompt and tutor skill). If you move the config dir, re-run the installer.
+- Several harnesses read each other's skill folders. OpenCode loads `~/.claude/skills`, Pi and Copilot also read `~/.agents/skills`, where the Codex skills live, and Visual Studio and VS Code's Claude harness read `~/.claude/skills`. With several harnesses installed you may see another harness's `socratic` or `reflect` skill too. They fall back reasonably, but you may prefer to hide them in that harness's config.
+- The installer writes the resolved config path into the files that need it (Claude Code's `/socratic` skill, Pi's `/socratic` prompt and tutor skill, the Visual Studio agent). If you move the config dir, re-run the installer.
 
 ## Background
 

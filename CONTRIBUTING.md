@@ -47,4 +47,30 @@ A prompt can appear in more than one row. Codex, for example, gets the tutor bot
 2. Add the target to both `install.sh` and `install.ps1`: the target list, the config-dir lookup and the closing message. The two scripts must produce identical files.
 3. Add it to the README: the install table, the Use section and the enforcement table.
 
-Before you open a pull request, install into a throwaway home with both scripts and compare the two trees. Then check that a Claude Code or OpenCode install still matches what it produced before your change.
+4. Add its checks to `tests/run.sh`, and its CLI to `.devcontainer/Dockerfile`.
+
+## Testing
+
+`.devcontainer/` is a test bench with every harness CLI, PowerShell and uv. Open the repo in it from VS Code (Dev Containers: Reopen in Container), or run it with plain Docker:
+
+```sh
+docker build -t socratic-bench .devcontainer
+docker run --rm -v "$PWD:/workspaces/socratic-mode:ro" socratic-bench bash tests/run.sh
+```
+
+`tests/run.sh` never touches the repo or your real config: every check installs into its own throwaway HOME. It has three suites:
+
+- **static**:
+  - Both installers run for every harness and produce identical files.
+  - Every generated file parses: frontmatter YAML, Codex TOML, skill names that match their folders, and no leftover `{{placeholders}}`.
+  - Re-installing changes nothing, a locally edited file is kept as `.bak`, and the default target picks up only the harnesses that are present.
+- **discover**: each harness CLI reports what it loaded, with no account needed.
+  - Claude Code: the init event of `claude -p`.
+  - OpenCode: `opencode debug agents`.
+  - Codex: `codex debug prompt-input`.
+  - Hermes: `hermes skills list`.
+  - Pi: the `get_commands` RPC.
+  - Copilot: `copilot skill list`.
+- **live**: one real Socratic turn per harness, passing when the reply asks something back. OpenCode runs on its free models with no key. The other harnesses run only if their credential is set (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `COPILOT_GITHUB_TOKEN`, `OPENROUTER_API_KEY`), which the dev container forwards from your machine. Pass them with `-e` when you use plain Docker.
+
+`bash tests/run.sh` runs static and discover. Use `bash tests/run.sh live` or `all` for the rest. The live suite is a smoke test for "the mode is active", not a measure of how well a model follows it: that varies between models and between runs.
