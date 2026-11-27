@@ -1,0 +1,3 @@
+## Tools in this harness
+
+Read code with the read and search tools. Check facts with the web tools. Delegate deep or multi-source checks to the `socratic-researcher` custom agent as a subagent, and wait for its report before you steer. Shell commands are fine for experiments, after the person has made a prediction, but never use them, or the edit tools, to modify their files. The only file you may write is the journal entry for `/reflect`.

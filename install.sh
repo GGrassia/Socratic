@@ -6,14 +6,15 @@
 #   ./install.sh codex      Codex only        -> $CODEX_HOME or ~/.codex, skills in ~/.agents/skills
 #   ./install.sh hermes     Hermes only       -> $HERMES_HOME or ~/.hermes
 #   ./install.sh pi         Pi only           -> $PI_CODING_AGENT_DIR or ~/.pi/agent
+#   ./install.sh copilot    GitHub Copilot    -> $COPILOT_HOME or ~/.copilot, Visual Studio agent in ~/.github/agents
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 target="${1:-all}"
-harnesses="claude opencode codex hermes pi"
+harnesses="claude opencode codex hermes pi copilot"
 
 case "$target" in
-  all|claude|opencode|codex|hermes|pi) ;;
-  *) echo "Usage: $0 [all|claude|opencode|codex|hermes|pi]" >&2; exit 1 ;;
+  all|claude|opencode|codex|hermes|pi|copilot) ;;
+  *) echo "Usage: $0 [all|claude|opencode|codex|hermes|pi|copilot]" >&2; exit 1 ;;
 esac
 
 stage=""
@@ -109,6 +110,7 @@ config_dir() {
     codex) echo "${CODEX_HOME:-$HOME/.codex}" ;;
     hermes) echo "${HERMES_HOME:-$HOME/.hermes}" ;;
     pi) echo "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" ;;
+    copilot) echo "${COPILOT_HOME:-$HOME/.copilot}" ;;
   esac
 }
 
@@ -140,12 +142,15 @@ for h in $harnesses; do
     pi)
       install_harness pi "$dest"
       echo "Pi: installed in $dest (type /socratic)" ;;
+    copilot)
+      install_harness copilot "$dest"
+      echo "GitHub Copilot: installed in $dest and ~/.github/agents (pick the 'socratic' agent, or type /socratic)" ;;
   esac
   installed=$((installed + 1))
 done
 
 if [ "$installed" -eq 0 ]; then
-  echo "No harness found. Name one explicitly: $0 [claude|opencode|codex|hermes|pi]" >&2
+  echo "No harness found. Name one explicitly: $0 [claude|opencode|codex|hermes|pi|copilot]" >&2
   exit 1
 fi
 

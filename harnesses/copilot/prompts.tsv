@@ -1,0 +1,6 @@
+# kind	destination	header	tail
+tutor	agents/socratic.agent.md	tutor.agent-frontmatter	tutor.tail
+tutor	skills/socratic/SKILL.md	tutor.skill-header	tutor.tail
+researcher	agents/socratic-researcher.agent.md	researcher.frontmatter	-
+reflect	skills/reflect/SKILL.md	reflect.frontmatter	-
+tutor	~/.github/agents/socratic.agent.md	tutor.vs-frontmatter	tutor.vs-tail

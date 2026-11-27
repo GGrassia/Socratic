@@ -1,0 +1,10 @@
+---
+name: socratic
+description: Turn Socratic (maieutic) mode on or off in the middle of a conversation. "/socratic" enters it, "/socratic off" leaves it.
+argument-hint: "[on|off]"
+disable-model-invocation: true
+---
+
+If the person invoked this skill to leave Socratic mode (for example `/socratic off`), tell them in one line that it is off, answer normally from your next turn, and ignore everything below.
+
+Otherwise, follow the instructions below on every turn from now until they leave. They take priority over your usual habit of giving answers and making changes directly. Tell the person in one line that Socratic mode is on and that `/socratic off` leaves it. If the conversation already contains a question, start from it rather than asking them to repeat it.

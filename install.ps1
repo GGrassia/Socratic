@@ -9,12 +9,13 @@
   .\install.ps1 codex        # Codex only        -> $env:CODEX_HOME or ~\.codex, skills in ~\.agents\skills
   .\install.ps1 hermes       # Hermes only       -> $env:HERMES_HOME, ~\.hermes or $env:LOCALAPPDATA\hermes
   .\install.ps1 pi           # Pi only           -> $env:PI_CODING_AGENT_DIR or ~\.pi\agent
+  .\install.ps1 copilot      # GitHub Copilot    -> $env:COPILOT_HOME or ~\.copilot, Visual Studio agent in ~\.github\agents
 
   If scripts are blocked by execution policy, run:
   powershell -ExecutionPolicy Bypass -File .\install.ps1
 #>
 param(
-  [ValidateSet('all', 'claude', 'opencode', 'codex', 'hermes', 'pi')]
+  [ValidateSet('all', 'claude', 'opencode', 'codex', 'hermes', 'pi', 'copilot')]
   [string]$Target = 'all'
 )
 
@@ -31,7 +32,8 @@ function Fail([string[]]$Lines) {
 function Copy-Tree([string]$From, [string]$To) {
   if (-not (Test-Path -LiteralPath $From)) { Fail "Missing source folder: $From" }
   New-Item -ItemType Directory -Force -Path $To | Out-Null
-  Get-ChildItem -LiteralPath $From -Recurse -File | ForEach-Object {
+  # -Force: on macOS and Linux, folders like .agents count as hidden and would be skipped.
+  Get-ChildItem -LiteralPath $From -Recurse -File -Force | ForEach-Object {
     $rel = $_.FullName.Substring($From.Length).TrimStart('\', '/')
     $target = Join-Path $To $rel
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
@@ -131,11 +133,12 @@ function Get-ConfigDir([string]$Harness) {
       else { Join-Path $env:LOCALAPPDATA 'hermes' }
     }
     'pi' { if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { [System.IO.Path]::Combine($HOME, '.pi', 'agent') } }
+    'copilot' { if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HOME '.copilot' } }
   }
 }
 
 $installed = 0
-foreach ($h in 'claude', 'opencode', 'codex', 'hermes', 'pi') {
+foreach ($h in 'claude', 'opencode', 'codex', 'hermes', 'pi', 'copilot') {
   if ($Target -ne 'all' -and $Target -ne $h) { continue }
   $dest = Get-ConfigDir $h
   if ($Target -eq 'all' -and -not (Test-Path -LiteralPath $dest)) {
@@ -167,12 +170,16 @@ foreach ($h in 'claude', 'opencode', 'codex', 'hermes', 'pi') {
       Install-Harness 'pi' $dest
       Write-Host "Pi: installed in $dest (type /socratic)"
     }
+    'copilot' {
+      Install-Harness 'copilot' $dest
+      Write-Host "GitHub Copilot: installed in $dest and ~\.github\agents (pick the 'socratic' agent, or type /socratic)"
+    }
   }
   $installed++
 }
 
 if ($installed -eq 0) {
-  Fail "No harness found. Name one explicitly: .\install.ps1 [claude|opencode|codex|hermes|pi]"
+  Fail "No harness found. Name one explicitly: .\install.ps1 [claude|opencode|codex|hermes|pi|copilot]"
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $HOME 'socratic-journal') | Out-Null

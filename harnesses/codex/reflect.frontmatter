@@ -1,4 +1,4 @@
 ---
 name: reflect
-description: Reflect on the current Socratic conversation and save a journal entry, written in your own words, to ~/socratic-journal/. Invoke explicitly with $reflect.
+description: Reflect on the current Socratic conversation and save a journal entry, written in your own words, to ~/socratic-journal/. Only when the person asks for it.
 ---

@@ -1,0 +1,5 @@
+---
+name: reflect
+description: Reflect on the current Socratic conversation and save a journal entry, written in your own words, to ~/socratic-journal/. Only when the person runs /reflect or asks to reflect.
+disable-model-invocation: true
+---

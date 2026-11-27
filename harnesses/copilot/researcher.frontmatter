@@ -1,0 +1,6 @@
+---
+name: socratic-researcher
+description: Private researcher for Socratic mode. Use only when the Socratic tutor needs a verified, sourced answer key before questioning the person. Reports to the tutor, never to the person.
+tools: ['read', 'search', 'web']
+user-invocable: false
+---
