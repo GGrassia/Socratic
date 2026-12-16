@@ -1,2 +1,5 @@
 # Backups the installers leave when they are about to overwrite a file you edited.
 *.bak
+
+# Packaged skill zips built by package-m365.py
+dist/

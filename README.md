@@ -1,6 +1,6 @@
 # Socratic mode
 
-Maieutic behavior for [Claude Code](https://code.claude.com), [OpenCode ≥ 2.x](https://opencode.ai), [Codex](https://developers.openai.com/codex), [Hermes](https://hermes-agent.nousresearch.com), [Pi](https://pi.dev) and [GitHub Copilot](https://github.com/features/copilot) (CLI, VS Code and Visual Studio 2026) following this study from [Stanford](https://scale.stanford.edu/ai/repository/beyond-automation-socratic-ai-epistemic-agency-and-implications-emergence-orchestrated-multi-agent-learning-architectures).
+Maieutic behavior for [Claude Code](https://code.claude.com), [OpenCode ≥ 2.x](https://opencode.ai), [Codex](https://developers.openai.com/codex), [Hermes](https://hermes-agent.nousresearch.com), [Pi](https://pi.dev), [GitHub Copilot](https://github.com/features/copilot) (CLI, VS Code and Visual Studio 2026) and [Microsoft 365 Copilot](https://www.microsoft.com/microsoft-365/copilot) following this study from [Stanford](https://scale.stanford.edu/ai/repository/beyond-automation-socratic-ai-epistemic-agency-and-implications-emergence-orchestrated-multi-agent-learning-architectures).
 Instead of answering directly, the agent pushes you to reason and reach the answer yourself, with a ~~cheeky and insufferable~~ thought-provoking tone.
 
 ## BUT WHY???
@@ -53,6 +53,16 @@ Windows (PowerShell):
 
 Every install creates `~/socratic-journal/` for `/reflect` entries. Re-run the installer to update. If you edited an installed file, the installer keeps your version as `<file>.bak` before overwriting it.
 
+### Microsoft 365 Copilot (Copilot Chat)
+
+Microsoft 365 Copilot takes a skill package instead of writing into a local config dir. Build the ZIP:
+
+```sh
+python3 package-m365.py   # writes dist/m365/socratic.zip
+```
+
+Upload it in [Microsoft 365 Copilot](https://copilot.cloud.microsoft/chat): **Plugins → Add → Upload**, or **Home → right-click Agents → More agents → Add → Upload skill**. Skills in Copilot Chat need a Microsoft Copilot (Premium) licence and permission to open Agents & Skills. Pick the **socratic** skill and ask your question; say `socratic off` to leave, or `reflect` to get a journal entry to paste into your own journal.
+
 ## Use
 
 **Claude Code**
@@ -82,6 +92,10 @@ Every install creates `~/socratic-journal/` for `/reflect` entries. Re-run the i
 - Visual Studio 2026 (18.5 or later; Visual Studio 2022 has none of this): pick **socratic** in the agent picker, or type `@socratic`. Visual Studio reads user agents from `~/.github/agents` (configurable in Tools → Options → GitHub → Copilot). It has no documented subagents, so the tutor does the research itself, as on Pi. Skills activate on their own there, so ask it to reflect rather than relying on `/reflect`.
 - The researcher is a hidden custom agent (`user-invocable: false`) limited to the `read`, `search` and `web` tools. The CLI and VS Code delegate to it as a subagent.
 
+**Microsoft 365 Copilot**
+- Install the ZIP from `package-m365.py` as a personal skill in Copilot Chat. Select **socratic** explicitly or let Copilot pick it when relevant. Say `socratic off` to leave.
+- It has no shell, local files or subagents, so the tutor does the research itself with the web and any files you share. `reflect` gives you the journal entry in a code block to keep yourself (or to save to OneDrive/SharePoint if a file tool is available).
+
 **All:** `/reflect` asks you three questions about the session and saves your answers to `~/socratic-journal/`.
 
 ### Pi and the researcher: help wanted
@@ -110,6 +124,7 @@ It *should* never feign ignorance, say something false to test you, and *shouldn
 | Hermes | Instruction only: delegated children inherit the parent's tools. Hermes' own approvals still apply to dangerous commands. |
 | Pi | Instruction only: Pi has no permission system. |
 | GitHub Copilot | The researcher's `tools` list leaves out edit and shell. The tutor keeps edit for the journal, so for it this is an instruction. The CLI still asks before writes and shell commands unless you allowed them. |
+| Microsoft 365 Copilot | Instruction only: there are no shell, filesystem or subagent tools in Copilot Chat, and no local journal path. |
 
 ## Layout
 
@@ -122,9 +137,10 @@ harnesses/<name>/    how each harness receives them
   prompts.tsv        where each prompt goes, and which header and tail wrap it
   *.frontmatter, *.header, *.tail, ...   harness-specific pieces
 tests/               the test bench, run inside .devcontainer/
+package-m365.py      builds the Microsoft 365 Copilot skill ZIP from shared/ and harnesses/m365-copilot/
 ```
 
-The installers assemble each harness's files from `shared/` and the pieces in `harnesses/<name>/`, then copy them into place. See [CONTRIBUTING.md](CONTRIBUTING.md) for the manifest format.
+The installers assemble each harness's files from `shared/` and the pieces in `harnesses/<name>/`, then copy them into place. See [CONTRIBUTING.md](CONTRIBUTING.md) for the manifest format. `package-m365.py` uses the same pieces for Microsoft 365 Copilot's skill ZIP.
 
 ## Notes
 

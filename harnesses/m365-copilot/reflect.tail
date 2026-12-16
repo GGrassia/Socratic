@@ -1,0 +1,3 @@
+## Microsoft 365 Copilot note
+
+Here there is no local filesystem and no `~/socratic-journal/` folder. Follow the three questions and the entry format above, then give the person the finished entry in a code block so they can paste it into their own journal. If they ask you to save it and you have a tool that can create a file in OneDrive or SharePoint, save it there as `<YYYY_MM_DD>.md` instead of writing to `~/socratic-journal/`.
